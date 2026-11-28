@@ -5,7 +5,6 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from bs4 import BeautifulSoup
-import os
 from openai import OpenAI, OpenAIError
 
 FIELDS = {"title": 100, "html": 140_000, "css": 100_000, "javascript": 80_000}
@@ -41,7 +40,7 @@ def validate_site(data):
     return site
 
 
-def generate_site(prompt, demo, api_key, model):
+def generate_site(prompt, demo, api_key, model, *, provider="openai"):
     if demo:
         return validate_site({
             "title": "Studio North",
@@ -50,19 +49,18 @@ def generate_site(prompt, demo, api_key, model):
             "javascript": (DEMO_DIR / "script.js").read_text(encoding="utf-8"),
         })
 
-    if os.getenv("AI_PROVIDER", "").lower() == "gemini":
-        key = os.getenv("GEMINI_API_KEY")
-        if not key:
-            raise RuntimeError("Set GEMINI_API_KEY in .env and restart Flask.")
+    if provider == "gemini":
+        if not api_key or not model:
+            raise RuntimeError("Set GEMINI_API_KEY and GEMINI_MODEL, or enable demo mode.")
         client = OpenAI(
-            api_key=key,
+            api_key=api_key,
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
             timeout=90,
             max_retries=0,
         )
         try:
             result = client.chat.completions.create(
-                model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
+                model=model,
                 messages=[
                     {"role": "system", "content": (
                         "Build a complete responsive static website for the user's brief. "
@@ -92,7 +90,7 @@ def generate_site(prompt, demo, api_key, model):
                 400: "Gemini rejected the request. Check the key and model settings.",
                 401: "Gemini could not authenticate your API key.",
                 403: "Gemini denied access. Check your project's API permissions.",
-                404: "The Gemini model was not found. Check GEMINI_MODEL in .env.",
+                404: "The Gemini model was not found. Check the GEMINI_MODEL setting.",
                 429: "Gemini's quota or rate limit was reached. Check usage in AI Studio.",
             }
             raise RuntimeError(messages.get(status, "Could not reach Gemini. Try again.")) from error

@@ -21,7 +21,7 @@ Visit http://127.0.0.1:5000. Keep the generated secret stable across restarts. T
 
 ## Production deployment
 
-Build the Linux container from the repository root. It runs Gunicorn as a non-root user and listens on port 8000.
+Build the Linux container from the repository root. It runs Gunicorn as a non-root user and listens on port 8000 by default. If your host assigns a `PORT`, Gunicorn and the container health check use that port.
 
 ```powershell
 docker build -t web-genie .
@@ -32,16 +32,18 @@ Set the following in your hosting service's environment or secret manager. For l
 | Variable | Value |
 | --- | --- |
 | `FLASK_SECRET_KEY` | A stable random secret shared by all replicas. Generate one with `python -c "import secrets; print(secrets.token_hex(32))"`. |
-| `MONGODB_URI` | A connection string with access to the application database. Use a host reachable from the container and include the database name, such as `web_genie`. |
+| `MONGODB_URI` | A connection string with access to the application database. Use a host reachable from the container and include the database name, such as `web_genie`. For MongoDB running on Docker Desktop with its port published on the host, use `mongodb://host.docker.internal:27017/web_genie` if the port is accessible there. |
 | `DEMO_MODE` | Set to `1` for the bundled demo. Set to `0` for live generation. |
 | `AI_PROVIDER` and provider credentials | For live OpenAI generation, set `AI_PROVIDER=openai`, `OPENAI_API_KEY` and `OPENAI_MODEL`. For Gemini, set `AI_PROVIDER=gemini`, `GEMINI_API_KEY` and `GEMINI_MODEL`. |
 
 ```powershell
-docker run --rm --name web-genie --env-file .env.production -p 127.0.0.1:8000:8000 web-genie
-curl.exe -f http://127.0.0.1:8000/healthz
+docker run --rm -d --name web-genie --env-file .env.production -p 127.0.0.1:8000:8000 web-genie
+curl.exe --fail --retry 10 --retry-connrefused http://127.0.0.1:8000/healthz
 ```
 
-Point your hosting service or HTTPS reverse proxy at port 8000. Production mode requires a stable session secret, sets secure cookies, and reads settings from the process environment. `GET /healthz` checks the web process without calling MongoDB or an AI provider. If enabling paid generation, restrict access or rate-limit `POST /api/generate` at the proxy because guests can generate sites. Give the proxy enough time for generation requests to finish.
+For a local smoke test, expect `{"status":"ok"}`. Use `docker logs web-genie` to inspect the running container and `docker stop web-genie` when finished. The commands assume the default container port.
+
+Point your hosting service or HTTPS reverse proxy at the container's listening port. Production mode reads settings from the process environment, requires a stable session secret, and sets secure cookies. If live generation is enabled, missing provider settings stop startup. `GET /healthz` checks the web process without calling MongoDB or an AI provider. If enabling paid generation, restrict access or rate-limit `POST /api/generate` at the proxy because guests can generate sites. Give the proxy enough time for generation requests to finish.
 
 On the deployed HTTPS URL, verify guest generation and ZIP download, then register, sign in and save a project. Restart the service and reopen the saved project to check MongoDB persistence and session continuity.
 
@@ -80,6 +82,6 @@ POST /api/generate and POST /api/download accept JSON. GET/POST /api/projects li
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-The integration test checks demo generation, sandbox markup, preview CSP, export before and after saving, relative asset paths, empty JavaScript, CRUD, owner isolation and error responses. It uses a MongoDB test double. Live OpenAI output needs a funded key and supported model. Real database persistence needs a running MongoDB service or Atlas credentials.
+The integration tests cover account sign-in, demo generation, sandbox markup, preview CSP, ZIP export, project CRUD, owner isolation, and error responses using a MongoDB test double. Production configuration tests cover startup validation, secure cookies, and liveness. Live OpenAI output needs a funded key and supported model. Real database persistence needs a running MongoDB service or Atlas credentials.
 
 The private Sites edition is a static demo. It uses the bundled sample and stores history in the current browser. The downloadable project runs Flask and uses MongoDB for history.

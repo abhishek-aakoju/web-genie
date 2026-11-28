@@ -16,10 +16,15 @@ def create_app(config=None):
         load_dotenv()
 
     secret_key = os.getenv("FLASK_SECRET_KEY")
-    if production and len(secret_key or "") < 32:
-        raise RuntimeError("Set FLASK_SECRET_KEY to a stable random value of at least 32 characters.")
-    if production and not os.getenv("MONGODB_URI"):
-        raise RuntimeError("Set MONGODB_URI for production accounts and project history.")
+    mongodb_uri = os.getenv("MONGODB_URI")
+    demo_mode = os.getenv("DEMO_MODE", "1")
+    if production:
+        if len((secret_key or "").strip()) < 32:
+            raise RuntimeError("Set FLASK_SECRET_KEY to a stable random value of at least 32 characters.")
+        if not (mongodb_uri or "").startswith(("mongodb://", "mongodb+srv://")):
+            raise RuntimeError("Set MONGODB_URI to a MongoDB connection URI.")
+        if demo_mode not in {"0", "1"}:
+            raise RuntimeError("Set DEMO_MODE to 0 or 1.")
 
     app = Flask(__name__)
     app.config.update(
@@ -29,13 +34,26 @@ def create_app(config=None):
         SESSION_COOKIE_SECURE=production or os.getenv("FLASK_SECURE_COOKIE") == "1",
         PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30,
         MAX_CONTENT_LENGTH=2_000_000,
-        DEMO_MODE=os.getenv("DEMO_MODE", "1") == "1",
+        DEMO_MODE=demo_mode == "1",
+        AI_PROVIDER=(os.getenv("AI_PROVIDER") or "openai").strip().lower(),
         OPENAI_API_KEY=os.getenv("OPENAI_API_KEY"),
         OPENAI_MODEL=os.getenv("OPENAI_MODEL"),
-        MONGODB_URI=os.getenv("MONGODB_URI"),
+        GEMINI_API_KEY=os.getenv("GEMINI_API_KEY"),
+        GEMINI_MODEL=os.getenv("GEMINI_MODEL", None if production else "gemini-3.6-flash"),
+        MONGODB_URI=mongodb_uri,
     )
     if config:
         app.config.update(config)
+
+    provider = app.config["AI_PROVIDER"]
+    provider_prefix = "GEMINI" if provider == "gemini" else "OPENAI"
+    api_key_setting = f"{provider_prefix}_API_KEY"
+    model_setting = f"{provider_prefix}_MODEL"
+    if production and not app.config["DEMO_MODE"]:
+        if provider not in {"openai", "gemini"}:
+            raise RuntimeError("Set AI_PROVIDER to openai or gemini for live generation.")
+        if not all((app.config[setting] or "").strip() for setting in (api_key_setting, model_setting)):
+            raise RuntimeError(f"Set {api_key_setting} and {model_setting}, or enable demo mode.")
 
     @app.get("/healthz")
     def health():
@@ -86,7 +104,8 @@ def create_app(config=None):
                                  "choreographed hero entrance, a slowly moving abstract background, "
                                  "and responsive hover/focus effects. Prefer transforms and opacity. "
                                  "Respect prefers-reduced-motion, keep content visible without JS, "
-                                 "avoid flashing and respect any request for minimal or no motion.", demo, app.config["OPENAI_API_KEY"], app.config["OPENAI_MODEL"])
+                                 "avoid flashing and respect any request for minimal or no motion.",
+                                 demo, app.config[api_key_setting], app.config[model_setting], provider=provider)
         except json.JSONDecodeError:
             return jsonify(error="The AI returned unreadable website data. Please try again."), 502
         except ValueError as error:
