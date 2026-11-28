@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ 'Create account' if register else 'Sign in' }} · Web Genie</title><link rel="stylesheet" href="/static/account.css"></head>
+<body><main>
+<section class="cover"><div class="brand"><b>✦</b> Web Genie</div><div class="sculpture" aria-hidden="true">{% for i in range(10) %}<i style="--n:{{i}}"></i>{% endfor %}</div><h2>Your website,<br><em>in motion.</em></h2></section>
+<section class="panel"><h1>{{ 'Create an account' if register else 'Welcome back' }}</h1><p>{{ 'Save your generated websites in one place.' if register else 'Sign in to open your website workspace.' }}</p>
+<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" name="email" required maxlength="254" value="{{email}}" placeholder="you@example.com"><label for="password">Password</label><input id="password" type="password" name="password" required maxlength="256" {% if register %}minlength="8" placeholder="At least 8 characters" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}<button>{{ 'Create account' if register else 'Sign in' }}</button></form><p>{{ 'Already registered?' if register else 'New to Web Genie?' }} <a href="{{ '/login' if register else '/register' }}">{{ 'Sign in' if register else 'Create account' }}</a></p><a class="guest" href="/builder">Continue as guest</a></section>
+</main></body></html>
