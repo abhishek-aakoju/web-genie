@@ -17,7 +17,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m flask --app app run
 ```
 
-Visit http://127.0.0.1:5000. Keep the generated secret stable across restarts. The session cookie expires after 30 days of inactivity. Clearing it loses access to that browser's history. An empty secret uses a temporary per-process key for development.
+Visit http://127.0.0.1:5001. Keep the generated secret stable across restarts. The session cookie expires after 30 days of inactivity. Clearing it loses access to that browser's history. An empty secret uses a temporary per-process key for development.
 
 ## Production deployment
 
